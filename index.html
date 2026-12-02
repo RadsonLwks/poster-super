@@ -135,8 +135,9 @@ summary{cursor:pointer;width:max-content;font-weight:600;color:var(--primary-str
     <details>
       <summary>Ajuste fino das bordas</summary>
       <div class="fine">
-        <div class="f"><label for="margin">Borda branca extra para cola (mm)</label><input type="number" id="margin" min="0" max="25" step="1"></div>
-        <div class="f"><label for="overlap">Imagem repetida na emenda (mm)</label><input type="number" id="overlap" min="0" max="30" step="1"></div>
+        <div class="f"><label for="pmargin">Margem mínima da impressora, esquerda e topo (mm)</label><input type="number" id="pmargin" min="0" max="10" step="1"></div>
+        <div class="f"><label for="margin">Faixa branca de cola, direita e embaixo (mm)</label><input type="number" id="margin" min="0" max="25" step="1"></div>
+        <div class="f"><label for="overlap">Imagem repetida na emenda (mm, normalmente 0)</label><input type="number" id="overlap" min="0" max="30" step="1"></div>
       </div>
     </details>
     <details>
@@ -166,8 +167,8 @@ summary{cursor:pointer;width:max-content;font-weight:600;color:var(--primary-str
 "use strict";
 const $=id=>document.getElementById(id);
 const PAPERS={"A4":[210,297],"A3":[297,420],"Carta":[215.9,279.4],"Ofício":[215.9,355.6]};
-const DEF={paper:"A4",orient:"auto",count:3,margin:0,overlap:15,noborder:false,mode:"cols",widthCm:100,top:"",bottom:"",tcolor:"#ffffff",tsize:9,rowsFixed:false,rows:4,fit:"fill"};
-const KEY="postersuper.v4";
+const DEF={paper:"A4",orient:"auto",count:3,margin:8,overlap:0,pmargin:4,noborder:false,mode:"cols",widthCm:100,top:"",bottom:"",tcolor:"#ffffff",tsize:9,rowsFixed:false,rows:4,fit:"fill"};
+const KEY="posterarte.v5";
 let S=Object.assign({},DEF);
 try{const j=JSON.parse(localStorage.getItem(KEY)||"null");if(j)for(const k in DEF)if(typeof j[k]===typeof DEF[k])S[k]=j[k];}catch(e){}
 if(!PAPERS[S.paper])S.paper="A4";
@@ -244,7 +245,8 @@ function sampleImage(){
 /* ---------- geometria (mm) ---------- */
 function calc(orient,auto){
   let [W,H]=PAPERS[S.paper];if(orient==="land")[W,H]=[H,W];
-  const m=S.noborder?0:clamp(S.margin,0,25),pw=W-m,ph=H-m; // borda só na direita e embaixo (onde cola)
+  // h = margem mínima da impressora (esquerda e topo, dobrada para trás); m = faixa branca de cola (direita e embaixo)
+  const h=S.noborder?0:clamp(S.pmargin,0,10),m=S.noborder?0:Math.max(clamp(S.margin,0,25),h),pw=W-h-m,ph=H-h-m;
   const ov=clamp(S.overlap,0,30),sx=pw-ov,sy=ph-ov;
   const need=(len,p,st)=>Math.max(1,Math.ceil((len-p)/st-1e-6)+1);
   let cols,aw;
@@ -256,7 +258,7 @@ function calc(orient,auto){
     rows=clamp(S.rows,1,20);fit=S.fit;const PHf=ph+(rows-1)*sy;
     if(fit==="fit"){aw=Math.min(PW,PHf*asp);ah=aw/asp;}else{aw=PW;ah=PHf;}
   }
-  return {W,H,m,pw,ph,ov,sx,sy,cols,rows,aw,ah,fit,PW,PH:ph+(rows-1)*sy,orient};
+  return {W,H,h,m,pw,ph,ov,sx,sy,cols,rows,aw,ah,fit,PW,PH:ph+(rows-1)*sy,orient};
 }
 function layout(auto){
   if(S.orient!=="auto")return calc(S.orient,auto);
@@ -289,18 +291,18 @@ function drawArt(ctx,P,src){
 function drawSheet(ctx,P,r,c,n,total,src,hm){
   ctx.fillStyle="#fff";ctx.fillRect(0,0,P.W,P.H);
   ctx.save();ctx.beginPath();ctx.rect(hm,hm,P.W-2*hm,P.H-2*hm);ctx.clip();
-  ctx.save();ctx.beginPath();ctx.rect(0,0,P.pw,P.ph);ctx.clip();ctx.translate(-c*P.sx,-r*P.sy);drawArt(ctx,P,src);ctx.restore();
+  ctx.save();ctx.translate(P.h,P.h);ctx.beginPath();ctx.rect(0,0,P.pw,P.ph);ctx.clip();ctx.translate(-c*P.sx,-r*P.sy);drawArt(ctx,P,src);ctx.restore();
   const txt="FOLHA "+n+" de "+total+"   (linha "+(r+1)+", coluna "+(c+1)+")";
   ctx.textAlign="left";ctx.textBaseline="top";
-  if(P.m>=5){ctx.font="bold 3.4px Arial, Helvetica, sans-serif";ctx.fillStyle="#000";ctx.fillText(txt,8,P.ph+.9);}
+  if(P.m>=5){ctx.font="bold 3.4px Arial, Helvetica, sans-serif";ctx.fillStyle="#000";ctx.fillText(txt,P.h+8,P.h+P.ph+.9);}
   else if(P.ov>=10){ // sem borda do app: o número vai na faixa repetida de baixo, que a folha seguinte cobre
     ctx.font="bold 2.9px Arial, Helvetica, sans-serif";const tw=ctx.measureText(txt).width,y=P.H-P.ov/2-2;
     ctx.fillStyle="#fff";ctx.fillRect(10,y,tw+3,4);ctx.fillStyle="#000";ctx.fillText(txt,11.5,y+.6);
   }
   if(P.m>=4&&P.ov>0){
     ctx.fillStyle="#e6007e";
-    if(c<P.cols-1)ctx.fillRect(P.pw-P.ov,P.ph+.5,.3,3);
-    if(r<P.rows-1)ctx.fillRect(P.pw+.5,P.ph-P.ov,3,.3);
+    if(c<P.cols-1)ctx.fillRect(P.h+P.pw-P.ov,P.h+P.ph+.5,.3,3);
+    if(r<P.rows-1)ctx.fillRect(P.h+P.pw+.5,P.h+P.ph-P.ov,3,.3);
   }
   ctx.restore();
 }
@@ -336,15 +338,15 @@ function render(){
   if(!busy){$("go").textContent=sel?"Imprimir "+sel+(sel===1?" folha":" folhas")+(sel<total?" (de "+total+")":""):"Nenhuma folha marcada";$("go").disabled=sel===0;}
   if(document.activeElement!==$("cm"))$("cm").value=Math.round(L.aw/10);
   if(!busy&&!userErr){const low=!img.sample&&dpi<40;$("msg").textContent=low?"Atenção: a imagem é pequena para esse tamanho e vai sair borrada. Use menos folhas ou uma imagem maior.":"";$("msg").classList.toggle("err",low);}
-  $("hint").textContent="A prévia mostra cada folha como ela sai da impressora"+(S.noborder?"":", com o fiozinho branco de uns 3 mm que a impressora deixa")+". A beirada de uma folha se repete na vizinha: é a faixa de cola. Clique numa folha para tirá-la da impressão.";
-  $("margin").disabled=S.noborder;
+  $("hint").textContent="A prévia mostra cada folha como ela sai da impressora"+(L.ov>0?". A beirada de uma folha se repete "+L.ov+" mm na vizinha.":", sem nenhuma parte da imagem repetida.")+" Clique numa folha para tirá-la da impressão.";
+  $("margin").disabled=S.noborder;$("pmargin").disabled=S.noborder;
   const how=$("how");how.innerHTML="";
   const steps=[(L.orient==="land"?"As folhas deitadas saem giradas: coloque o papel na impressora do jeito normal (em pé) e vire a folha depois de impressa. ":"")+"Na janela de impressão do navegador, confira três coisas: Margens em “Nenhuma”, Escala em 100% (ou “Tamanho real”) e, se existir, a opção “Ajustar à página” desligada. São elas que deixam a margem grande quando ficam no padrão."];
-  if(S.noborder)steps.push("Ative também a opção “sem borda” nas preferências da impressora. Depois é só colar pela ordem dos números, cada folha cobrindo "+L.ov+" mm da anterior.");
+  if(S.noborder)steps.push("Ative também a opção “sem borda” nas preferências da impressora. Depois é só encostar as folhas pela ordem dos números"+(L.ov>0?", cada uma cobrindo "+L.ov+" mm da anterior.":"."));
   else{
-    steps.push(L.m>0?"A borda branca de "+L.m+" mm sai só na direita e embaixo de cada folha, para a cola.":"O app não coloca borda nenhuma: a imagem vai até a beirada do papel. O fiozinho branco que sobrar é o mínimo da própria impressora.");
-    steps.push("Cole pela ordem dos números, da esquerda para a direita, cada folha por cima da anterior. Antes de colar, dobre para trás (ou corte) o fiozinho branco da esquerda e de cima. Na primeira coluna e na primeira linha não precisa.");
-    steps.push("A imagem se repete "+L.ov+" mm na emenda: passe a cola nessa faixa da direita e de baixo e alinhe o desenho. O número da folha fica escondido debaixo da folha seguinte.");
+    steps.push("Cada folha sai com uma faixa branca de "+L.m+" mm na direita e embaixo (é onde vai a cola) e um fio branco de "+L.h+" mm na esquerda e em cima.");
+    steps.push("Dobre para trás (ou corte) o fio branco da esquerda e de cima, rente à imagem. Na primeira coluna e na primeira linha não precisa.");
+    steps.push(L.ov>0?"Cole pela ordem dos números: cada folha vai por cima da anterior, cobrindo os "+L.ov+" mm de imagem repetida até o risquinho rosa.":"Passe cola na faixa branca da folha anterior e encoste a beirada da imagem na beirada da imagem dela, pela ordem dos números. Nada se repete: o desenho continua exatamente de uma folha para a outra.");
   }
   steps.forEach(t=>{const li=document.createElement("li");li.textContent=t;how.appendChild(li);});
 }
@@ -393,7 +395,7 @@ window.addEventListener("afterprint",()=>setTimeout(cleanup,1500));
 $("go").addEventListener("click",doPrint);
 
 /* ---------- controles ---------- */
-function sync(){$("paper").value=S.paper;$("orient").value=S.orient;$("margin").value=S.margin;$("overlap").value=S.overlap;$("noborder").checked=S.noborder;$("top").value=S.top;$("bottom").value=S.bottom;$("tcolor").value=S.tcolor;$("tsize").value=S.tsize;$("fit").value=S.fit;}
+function sync(){$("paper").value=S.paper;$("orient").value=S.orient;$("margin").value=S.margin;$("pmargin").value=S.pmargin;$("overlap").value=S.overlap;$("noborder").checked=S.noborder;$("top").value=S.top;$("bottom").value=S.bottom;$("tcolor").value=S.tcolor;$("tsize").value=S.tsize;$("fit").value=S.fit;}
 function changed(){persist();userErr=false;render();}
 $("less").addEventListener("click",()=>{S.mode="cols";S.count=clamp(S.count-1,1,20);changed();});
 $("more").addEventListener("click",()=>{S.mode="cols";S.count=clamp(S.count+1,1,20);changed();});
@@ -414,7 +416,7 @@ $("cv").addEventListener("click",e=>{
 $("paper").addEventListener("change",e=>{S.paper=e.target.value;changed();});
 $("orient").addEventListener("change",e=>{S.orient=e.target.value;changed();});
 $("noborder").addEventListener("change",e=>{S.noborder=e.target.checked;changed();});
-["margin","overlap"].forEach(id=>$(id).addEventListener("input",e=>{const v=parseFloat(e.target.value);if(isFinite(v)){S[id]=clamp(v,+e.target.min,+e.target.max);changed();}}));
+["margin","overlap","pmargin"].forEach(id=>$(id).addEventListener("input",e=>{const v=parseFloat(e.target.value);if(isFinite(v)){S[id]=clamp(v,+e.target.min,+e.target.max);changed();}}));
 $("file").addEventListener("change",e=>{loadFile(e.target.files[0]);e.target.value="";});
 const stage=$("stage");
 ["dragenter","dragover"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault();stage.classList.add("drop");}));
